@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Offline RAG Nexus</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+
+  <!-- Cyberpunk Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;800&family=JetBrains+Mono:wght@300;400;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --bg-main: #05000d;
+      --bg-panel: rgba(7, 3, 24, 0.9);
+      --accent-cyan: #00eaff;
+      --accent-pink: #ff2d95;
+      --accent-green: #00ff9d;
+      --text-main: #e9e9e9;
+      --text-muted: #9a9ab5;
+      --danger: #ff4b81;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      font-family: "JetBrains Mono", monospace;
+      background: radial-gradient(circle at top, #1a0033 0, #020008 45%, #000 100%);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    /* Animated grid background */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(#141432 1px, transparent 1px),
+        linear-gradient(90deg, #141432 1px, transparent 1px);
+      background-size: 40px 40px;
+      opacity: 0.2;
+      animation: gridMove 20s linear infinite;
+      z-index: -2;
+    }
+
+    @keyframes gridMove {
+      0% { transform: translate3d(0, 0, 0); }
+      100% { transform: translate3d(-40px, -40px, 0); }
+    }
+
+    /* Noise overlay */
+    body::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background-image: url("https://grainy-gradients.vercel.app/noise.svg");
+      mix-blend-mode: soft-light;
+      opacity: 0.07;
+      pointer-events: none;
+      z-index: -1;
+    }
+
+    .app {
+      max-width: 1200px;
+      margin: 32px auto 48px;
+      padding: 0 16px;
+    }
+
+    /* HEADER */
+    .header {
+      text-align: center;
+      margin-bottom: 32px;
+    }
+
+    .title {
+      font-family: "Orbitron", sans-serif;
+      font-size: 2.4rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      text-shadow:
+        0 0 6px rgba(0, 234, 255, 0.9),
+        0 0 24px rgba(255, 45, 149, 0.8);
+      position: relative;
+      display: inline-block;
+    }
+
+    .title::before,
+    .title::after {
+      content: "</>";
+      font-size: 0.9rem;
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--accent-pink);
+      opacity: 0.6;
+    }
+
+    .title::before { left: -60px; }
+    .title::after { right: -60px; }
+
+    .subtitle {
+      margin-top: 8px;
+      font-size: 0.95rem;
+      color: var(--text-muted);
+    }
+
+    .subtitle span {
+      color: var(--accent-green);
+    }
+
+    /* PANELS GRID */
+    .grid {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    }
+
+    .panel {
+      position: relative;
+      padding: 18px 18px 20px;
+      background: var(--bg-panel);
+      border-radius: 16px;
+      border: 1px solid rgba(0, 234, 255, 0.25);
+      box-shadow:
+        0 0 8px rgba(0, 234, 255, 0.4),
+        0 0 28px rgba(255, 45, 149, 0.2);
+      overflow: hidden;
+    }
+
+    .panel::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(0, 234, 255, 0.12), rgba(255, 45, 149, 0.06));
+      mix-blend-mode: screen;
+      opacity: 0.7;
+      pointer-events: none;
+    }
+
+    .panel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .panel-title {
+      font-family: "Orbitron", sans-serif;
+      font-size: 0.85rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+    }
+
+    .panel-tag {
+      font-size: 0.65rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 255, 157, 0.6);
+      color: var(--accent-green);
+      background: rgba(0, 255, 157, 0.07);
+    }
+
+    .panel-body {
+      position: relative;
+      z-index: 1;
+      font-size: 0.9rem;
+    }
+
+    .label {
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    /* INPUTS & BUTTONS */
+    .file-input {
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+
+    input[type="file"] {
+      width: 100%;
+      font-size: 0.8rem;
+      color: var(--text-main);
+    }
+
+    .text-input,
+    .text-area {
+      width: 100%;
+      padding: 10px 12px;
+      margin-top: 4px;
+      border-radius: 10px;
+      border: 1px solid rgba(0, 234, 255, 0.4);
+      background: rgba(2, 0, 12, 0.9);
+      color: var(--text-main);
+      outline: none;
+      font-size: 0.9rem;
+      font-family: "JetBrains Mono", monospace;
+      resize: vertical;
+    }
+
+    .text-input::placeholder,
+    .text-area::placeholder {
+      color: var(--text-muted);
+      font-size: 0.8rem;
+    }
+
+    .text-input:focus,
+    .text-area:focus {
+      border-color: var(--accent-pink);
+      box-shadow: 0 0 8px rgba(255, 45, 149, 0.6);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-top: 10px;
+      padding: 9px 16px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 234, 255, 0.7);
+      background: radial-gradient(circle at top left, rgba(0, 234, 255, 0.25), rgba(255, 45, 149, 0.18));
+      color: var(--text-main);
+      font-family: "Orbitron", sans-serif;
+      font-size: 0.8rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      cursor: pointer;
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, border 0.15s ease;
+    }
+
+    .btn span {
+      position: relative;
+      z-index: 1;
+    }
+
+    .btn::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, rgba(0, 234, 255, 0.5), rgba(255, 45, 149, 0.4));
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      mix-blend-mode: screen;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 12px rgba(0, 234, 255, 0.9);
+      border-color: var(--accent-pink);
+    }
+
+    .btn:hover::before {
+      opacity: 0.45;
+    }
+
+    .btn:active {
+      transform: translateY(1px) scale(0.99);
+      box-shadow: 0 0 4px rgba(0, 234, 255, 0.5);
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .status {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      min-height: 1.2em;
+    }
+
+    .status.ok {
+      color: var(--accent-green);
+    }
+
+    .status.err {
+      color: var(--danger);
+    }
+
+    /* ANSWER AREA */
+    .answer-box {
+      margin-top: 12px;
+      padding: 14px 14px 12px;
+      border-radius: 14px;
+      background: rgba(3, 0, 18, 0.9);
+      border: 1px solid rgba(0, 234, 255, 0.5);
+      box-shadow:
+        0 0 10px rgba(0, 234, 255, 0.8),
+        0 0 25px rgba(255, 45, 149, 0.4);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .answer-box::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(0, 234, 255, 0.15), rgba(255, 45, 149, 0.1));
+      mix-blend-mode: screen;
+      opacity: 0.9;
+      pointer-events: none;
+    }
+
+    .answer-label {
+      font-size: 0.75rem;
+      letter-spacing: 0.16em;
+      color: var(--accent-cyan);
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .answer-text {
+      position: relative;
+      z-index: 1;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .chunk-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px dashed rgba(154, 154, 181, 0.6);
+      background: rgba(4, 0, 22, 0.9);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .chunk-label {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      letter-spacing: 0.16em;
+      color: var(--accent-green);
+      margin-bottom: 4px;
+    }
+
+    /* LOADING DOTS */
+    .dots::after {
+      content: "";
+      display: inline-block;
+      width: 32px;
+      text-align: left;
+      animation: dots 1.2s steps(4, end) infinite;
+    }
+
+    @keyframes dots {
+      0%, 20% { content: ""; }
+      40% { content: "."; }
+      60% { content: ".."; }
+      80%, 100% { content: "..."; }
+    }
+
+    /* TOAST */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(5, 0, 20, 0.97);
+      border-radius: 999px;
+      padding: 10px 20px;
+      font-size: 0.8rem;
+      border: 1px solid rgba(0, 234, 255, 0.5);
+      color: var(--text-main);
+      box-shadow: 0 0 15px rgba(0, 234, 255, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 20;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-6px);
+      pointer-events: auto;
+    }
+
+    .toast.error {
+      border-color: var(--danger);
+      box-shadow: 0 0 15px rgba(255, 75, 129, 0.7);
+    }
+
+    /* PRELOADER */
+    .preloader {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at top, #1a0038 0, #05000d 60%, #000 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      z-index: 100;
+      color: var(--text-main);
+    }
+
+    .preloader-title {
+      font-family: "Orbitron", sans-serif;
+      font-size: 1.4rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--accent-cyan);
+      margin-bottom: 16px;
+    }
+
+    .preloader-bar {
+      width: 220px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+      position: relative;
+      margin-bottom: 8px;
+    }
+
+    .preloader-bar-fill {
+      position: absolute;
+      inset: 0;
+      width: 35%;
+      background: linear-gradient(90deg, var(--accent-pink), var(--accent-cyan), var(--accent-green));
+      animation: loadingBar 1.4s linear infinite;
+    }
+
+    @keyframes loadingBar {
+      0% { transform: translateX(-120%); }
+      100% { transform: translateX(250%); }
+    }
+
+    .preloader-text {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    @media (max-width: 600px) {
+      .title {
+        font-size: 1.6rem;
+      }
+      .title::before,
+      .title::after {
+        display: none;
+      }
+      .app {
+        margin-top: 24px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <!-- PRELOADER -->
+  <div id="preloader" class="preloader">
+    <div class="preloader-title">BOOTING RAG NEXUS</div>
+    <div class="preloader-bar">
+      <div class="preloader-bar-fill"></div>
+    </div>
+    <div class="preloader-text">Initializing local models & vector engine...</div>
+  </div>
+
+  <div class="app">
+    <!-- HEADER -->
+    <header class="header">
+      <div class="title">OFFLINE RAG NEXUS</div>
+      <p class="subtitle">
+        <span>Local-only</span> Cyberpunk Assistant • FAISS + Ollama (Phi-3) + PDF RAG
+      </p>
+    </header>
+
+    <!-- PANELS -->
+    <div class="grid">
+
+      <!-- UPLOAD PANEL -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">UPLOAD PDF MODULE</div>
+          <div class="panel-tag">STEP 01</div>
+        </div>
+        <div class="panel-body">
+          <div class="label">Select Study Material</div>
+          <input type="file" id="pdf" class="file-input" accept="application/pdf" />
+
+          <button class="btn" id="uploadBtn">
+            <span>UPLOAD PDF</span>
+          </button>
+
+          <div id="upload-status" class="status"></div>
+        </div>
+      </section>
+
+      <!-- INDEX PANEL -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">VECTOR INDEX SYNTHESIS</div>
+          <div class="panel-tag">STEP 02</div>
+        </div>
+        <div class="panel-body">
+          <div class="label">Build FAISS Index</div>
+          <p style="font-size: 0.8rem; color: var(--text-muted);">
+            Converts your PDF into semantic chunks, generates embeddings, and stores them in a local vector index.
+          </p>
+
+          <button class="btn" id="indexBtn">
+            <span>INITIATE INDEXING</span>
+          </button>
+
+          <div id="index-status" class="status"></div>
+        </div>
+      </section>
+
+      <!-- QUERY PANEL -->
+      <section class="panel">
+        <div class="panel-header">
+          <div class="panel-title">QUERY INTERFACE</div>
+          <div class="panel-tag">STEP 03</div>
+        </div>
+        <div class="panel-body">
+          <div class="label">Ask your Question</div>
+          <textarea
+            id="question"
+            class="text-area"
+            rows="3"
+            placeholder="e.g. Explain supervised vs unsupervised learning from this PDF."
+          ></textarea>
+
+          <button class="btn" id="askBtn">
+            <span>EXECUTE QUERY</span>
+          </button>
+
+          <div id="qa-status" class="status"></div>
+
+          <div id="answer-container" style="display:none;">
+            <div class="answer-box">
+              <div class="answer-label">NEXUS RESPONSE</div>
+              <div id="answer" class="answer-text"></div>
+
+              <div class="chunk-box" id="chunk-box">
+                <div class="chunk-label">Retrieved Context Snippet</div>
+                <div id="chunk-text"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Optional sounds: add click.mp3, success.mp3, error.mp3 in this folder if you want -->
+  <!--
+  <audio id="s-click" src="click.mp3" preload="auto"></audio>
+  <audio id="s-success" src="success.mp3" preload="auto"></audio>
+  <audio id="s-error" src="error.mp3" preload="auto"></audio>
+  -->
+
+  <script src="app.js"></script>
+</body>
+</html>
